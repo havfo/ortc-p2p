@@ -91,8 +91,8 @@ export function extractRtpCapabilities({ sdpObject }: { sdpObject: sdpTransform.
 				delete feedback.parameter;
 			}
 
-			if (String(fb.payload) !== '*') {
-				const codec = codecsMap.get(fb.payload);
+		if (String(fb.payload) !== '*') {
+			const codec = codecsMap.get(Number(fb.payload));
 
 				if (!codec) {
 					continue;

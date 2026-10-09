@@ -534,8 +534,9 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 
 		logger.debug('onRemoteIceCandidate() [candidate:%o]', candidate);
 
-		// @ts-expect-error Object is possibly 'null'.
-		await this.pc.addIceCandidate(candidate);
+		if (candidate) {
+			await this.pc.addIceCandidate(candidate);
+		}
 	}
 
 	async connect({ dtlsParameters, iceParameters }: { dtlsParameters: DtlsParameters; iceParameters: IceParameters; }): Promise<void> {

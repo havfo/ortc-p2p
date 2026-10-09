@@ -84,11 +84,11 @@ export class EnhancedEventEmitter<E extends Events = Events> extends EventEmitte
 		return super.listenerCount(eventName);
 	}
 
-	listeners<K extends keyof E & string>(eventName: K): Function[] {
-		return super.listeners(eventName);
+	listeners<K extends keyof E & string>(eventName: K): ((...args: unknown[]) => void)[] {
+		return super.listeners(eventName) as ((...args: unknown[]) => void)[];
 	}
 
-	rawListeners<K extends keyof E & string>(eventName: K): Function[] {
-		return super.rawListeners(eventName);
+	rawListeners<K extends keyof E & string>(eventName: K): ((...args: unknown[]) => void)[] {
+		return super.rawListeners(eventName) as ((...args: unknown[]) => void)[];
 	}
 }
