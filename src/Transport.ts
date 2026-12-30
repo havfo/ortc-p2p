@@ -211,6 +211,12 @@ export class Transport<TransportAppData extends AppData = AppData> extends Enhan
 		// Stop the AwaitQueue.
 		this._awaitQueue.stop();
 
+		// Reject all pending Consumer creation tasks.
+		for (const task of this._pendingConsumerTasks) {
+			task.reject?.(new InvalidStateError('transport closed'));
+		}
+		this._pendingConsumerTasks = [];
+
 		// Close the handler.
 		this.handler.close();
 
