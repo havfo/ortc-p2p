@@ -160,6 +160,7 @@ export class Firefox60 extends HandlerInterface {
 			logger.debug('send() | calling pc.setRemoteDescription() [answer:%o]', answer);
 
 			await this.pc.setRemoteDescription(answer);
+			await this.flushPendingRemoteIceCandidates();
 		}
 
 		this._mapMidTransceiver.set(localId, transceiver);
@@ -198,11 +199,14 @@ export class Firefox60 extends HandlerInterface {
 
 		await this.pc.setLocalDescription(offer);
 
-		const answer = { type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription;
+		if (this._transportReady) {
+			const answer = { type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription;
 
-		logger.debug('stopSending() | calling pc.setRemoteDescription() [answer:%o]', answer);
+			logger.debug('stopSending() | calling pc.setRemoteDescription() [answer:%o]', answer);
 
-		await this.pc.setRemoteDescription(answer);
+			await this.pc.setRemoteDescription(answer);
+			await this.flushPendingRemoteIceCandidates();
+		}
 
 		this._mapMidTransceiver.delete(localId);
 	}
@@ -230,14 +234,14 @@ export class Firefox60 extends HandlerInterface {
 
 		const dataChannel = this.pc.createDataChannel(label, options);
 
-		this._nextSendSctpStreamId = ++this._nextSendSctpStreamId % SCTP_NUM_STREAMS.MIS;
+		this._nextSendSctpStreamId = ++this._nextSendSctpStreamId % SCTP_NUM_STREAMS.OS;
 
 		if (!this._hasDataChannelMediaSection) {
 			const offer = await this.pc.createOffer();
 			const localSdpObject = sdpTransform.parse(offer.sdp!);
 			const offerMediaObject = localSdpObject.media.find((m) => m.type === 'application');
 
-			if (!this._transportReady) {
+			if (!this._transportSetup) {
 				await this.setupTransport({ localDtlsRole: 'client', localSdpObject });
 			}
 
@@ -247,11 +251,14 @@ export class Firefox60 extends HandlerInterface {
 
 			this._remoteSdp!.sendSctpAssociation({ offerMediaObject });
 
-			const answer = { type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription;
+			if (this._transportReady) {
+				const answer = { type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription;
 
-			logger.debug('sendDataChannel() | calling pc.setRemoteDescription() [answer:%o]', answer);
+				logger.debug('sendDataChannel() | calling pc.setRemoteDescription() [answer:%o]', answer);
 
-			await this.pc.setRemoteDescription(answer);
+				await this.pc.setRemoteDescription(answer);
+				await this.flushPendingRemoteIceCandidates();
+			}
 
 			this._hasDataChannelMediaSection = true;
 		}

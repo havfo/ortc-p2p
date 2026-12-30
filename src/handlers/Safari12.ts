@@ -91,7 +91,7 @@ export class Safari12 extends HandlerInterface {
 			const localSdpObject = sdpTransform.parse(offer.sdp!);
 			const offerMediaObject = localSdpObject.media.find((m) => m.type === 'application');
 
-			if (!this._transportReady) {
+			if (!this._transportSetup) {
 				await this.setupTransport({ localDtlsRole: 'client', localSdpObject });
 			}
 
@@ -101,11 +101,14 @@ export class Safari12 extends HandlerInterface {
 
 			this._remoteSdp!.sendSctpAssociation({ offerMediaObject });
 
-			const answer = { type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription;
+			if (this._transportReady) {
+				const answer = { type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription;
 
-			logger.debug('sendDataChannel() | calling pc.setRemoteDescription() [answer:%o]', answer);
+				logger.debug('sendDataChannel() | calling pc.setRemoteDescription() [answer:%o]', answer);
 
-			await this.pc.setRemoteDescription(answer);
+				await this.pc.setRemoteDescription(answer);
+				await this.flushPendingRemoteIceCandidates();
+			}
 
 			this._hasDataChannelMediaSection = true;
 		}

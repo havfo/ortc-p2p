@@ -103,6 +103,8 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 	protected _transportReady = false;
 	// Have setup transport local
 	protected _transportSetup = false;
+	// Buffered remote ICE candidates received before remoteDescription is set.
+	protected _pendingRemoteIceCandidates: (RTCIceCandidate | null)[] = [];
 
 	abstract get name(): string;
 
@@ -152,6 +154,7 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 		}
 
 		this.closed = true;
+		this._pendingRemoteIceCandidates = [];
 
 		this.pc?.close();
 		this.emit('@close');
@@ -227,6 +230,7 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 			logger.debug('send() [answer:%s]', answer);
 
 			await this.pc.setRemoteDescription({ type: 'answer', sdp: answer } as RTCSessionDescription);
+			await this.flushPendingRemoteIceCandidates();
 		}
 
 		this._mapMidTransceiver.set(localId, transceiver);
@@ -266,7 +270,11 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 		const offer = await this.pc.createOffer();
 
 		await this.pc.setLocalDescription(offer);
-		await this.pc.setRemoteDescription({ type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+
+		if (this._transportReady) {
+			await this.pc.setRemoteDescription({ type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+			await this.flushPendingRemoteIceCandidates();
+		}
 
 		this._mapMidTransceiver.delete(localId);
 	}
@@ -287,7 +295,11 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 		const offer = await this.pc.createOffer();
 
 		await this.pc.setLocalDescription(offer);
-		await this.pc.setRemoteDescription({ type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+
+		if (this._transportReady) {
+			await this.pc.setRemoteDescription({ type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+			await this.flushPendingRemoteIceCandidates();
+		}
 	}
 
 	async resumeSending(localId: string): Promise<void> {
@@ -307,7 +319,11 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 		const offer = await this.pc.createOffer();
 
 		await this.pc.setLocalDescription(offer);
-		await this.pc.setRemoteDescription({ type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+
+		if (this._transportReady) {
+			await this.pc.setRemoteDescription({ type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+			await this.flushPendingRemoteIceCandidates();
+		}
 	}
 
 	async replaceTrack(localId: string, track: MediaStreamTrack | null): Promise<void> {
@@ -344,10 +360,11 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 
 		const results: HandlerReceiveResult[] = [];
 		const mapLocalId: Map<string, string> = new Map();
+		let nextSyntheticLocalId = this._mapMidTransceiver.size;
 
 		for (const options of optionsList) {
 			const { trackId, kind, rtpParameters, streamId } = options;
-			const localId = rtpParameters.mid || String(this._mapMidTransceiver.size);
+			const localId = rtpParameters.mid || String(nextSyntheticLocalId++);
 
 			mapLocalId.set(trackId, localId);
 
@@ -365,6 +382,7 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 		logger.debug('receive() [offer:%s]', offer);
 
 		await this.pc.setRemoteDescription({ type: 'offer', sdp: offer } as RTCSessionDescription);
+		await this.flushPendingRemoteIceCandidates();
 
 		let answer = await this.pc.createAnswer();
 		const localSdpObject = sdpTransform.parse(answer.sdp!);
@@ -515,6 +533,7 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 			this._remoteSdp!.receiveSctpAssociation();
 
 			await this.pc.setRemoteDescription({ type: 'offer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+			await this.flushPendingRemoteIceCandidates();
 			const answer = await this.pc.createAnswer();
 
 			if (!this._transportReady) {
@@ -534,7 +553,23 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 
 		logger.debug('onRemoteIceCandidate() [candidate:%o]', candidate);
 
-		if (candidate) {
+		if (!this.pc.remoteDescription) {
+			this._pendingRemoteIceCandidates.push(candidate);
+
+			return;
+		}
+
+		await this.pc.addIceCandidate(candidate);
+	}
+
+	protected async flushPendingRemoteIceCandidates(): Promise<void> {
+		if (!this.pc.remoteDescription || this._pendingRemoteIceCandidates.length === 0) {
+			return;
+		}
+
+		const pending = this._pendingRemoteIceCandidates.splice(0);
+
+		for (const candidate of pending) {
 			await this.pc.addIceCandidate(candidate);
 		}
 	}
@@ -552,6 +587,7 @@ export abstract class HandlerInterface extends EnhancedEventEmitter<HandlerEvent
 		}
 
 		await this.pc.setRemoteDescription({ type: 'answer', sdp: this._remoteSdp!.getSdp() } as RTCSessionDescription);
+		await this.flushPendingRemoteIceCandidates();
 
 		this._transportReady = true;
 	}
