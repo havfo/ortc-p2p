@@ -85,6 +85,10 @@ export abstract class MediaSection {
 		return this._mediaObject.port === 0;
 	}
 
+	get disabled(): boolean {
+		return this._mediaObject.direction === 'inactive' && !this._mediaObject.ssrcs;
+	}
+
 	getObject(): object {
 		return this._mediaObject;
 	}
@@ -95,7 +99,7 @@ export abstract class MediaSection {
 	}
 
 	setDtlsParameters(role: DtlsRole, fingerprint: DtlsFingerprint): void {
-		this._mediaObject.setup = role === 'client' ? 'actpass' : 'active';
+		this.setDtlsRole(role);
 		this._mediaObject.fingerprint = fingerprint;
 	}
 
@@ -411,19 +415,14 @@ export class AnswerMediaSection extends MediaSection {
 	setDtlsRole(role: DtlsRole): void {
 		switch (role) {
 			case 'client': {
-				this._mediaObject.setup = 'active';
-
-				break;
-			}
-
-			case 'server': {
 				this._mediaObject.setup = 'passive';
 
 				break;
 			}
 
+			case 'server':
 			case 'auto': {
-				this._mediaObject.setup = 'actpass';
+				this._mediaObject.setup = 'active';
 
 				break;
 			}

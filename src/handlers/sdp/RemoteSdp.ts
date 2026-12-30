@@ -222,9 +222,9 @@ export class RemoteSdp {
 			mediaSection = this._mediaSections[idx] as OfferMediaSection;
 		}
 
-		// Unified-Plan or different media kind.
-		if (!mediaSection) {
-			mediaSection = new OfferMediaSection({
+		// Unified-Plan, closed/disabled section, or different media kind.
+		if (!mediaSection || mediaSection.closed || mediaSection.disabled) {
+			const newMediaSection = new OfferMediaSection({
 				iceParameters: this._iceParameters,
 				iceCandidates: this._iceCandidates,
 				dtlsParameters: this._dtlsParameters,
@@ -241,10 +241,12 @@ export class RemoteSdp {
 			// NOTE: Yes, we can recycle a closed m=audio section with a new m=video.
 			const oldMediaSection = this._mediaSections.find((m) => m.closed);
 
-			if (oldMediaSection) {
-				this._replaceMediaSection(mediaSection, oldMediaSection.mid);
+			if (mediaSection) {
+				this._replaceMediaSection(newMediaSection, mediaSection.mid);
+			} else if (oldMediaSection) {
+				this._replaceMediaSection(newMediaSection, oldMediaSection.mid);
 			} else {
-				this._addMediaSection(mediaSection);
+				this._addMediaSection(newMediaSection);
 			}
 		} else {
 			mediaSection.planBReceive({ offerRtpParameters, streamId, trackId });
